@@ -1,6 +1,7 @@
 """Adds Godot scenes, resources, shaders and string-id links to a graphify graph.
 
-overlay.py ROOT BASE_GRAPH OUT_GRAPH   (project file list on stdin, NUL separated)
+overlay.py ROOT BASE_GRAPH OUT_GRAPH [PROJECT]   (file list on stdin, NUL separated)
+PROJECT is the Godot project's folder inside ROOT, if it is not ROOT itself.
 """
 import csv
 import json
@@ -24,11 +25,12 @@ TYPES = {"class_declaration", "struct_declaration", "record_declaration", "inter
 
 
 class Overlay:
-    def __init__(self, root, graph, files):
+    def __init__(self, root, graph, files, project=""):
         self.root, self.graph = root, graph
+        self.res = f"{project}/" if project else ""  # where res:// starts, relative to root
         path = root / ".godot-graph.json"
         self.rules = json.loads(path.read_text("utf-8")) if path.exists() else {}
-        skip = tuple(d.rstrip("/") + "/" for d in self.rules.get("exclude", ["addons"]))
+        skip = tuple(d.rstrip("/") + "/" for d in self.rules.get("exclude", [self.res + "addons"]))
         self.files = [f for f in files if not f.startswith(skip) and (root / f).is_file()]
         self.known = set(files)
         for x in (*graph["nodes"], *graph["links"]):
@@ -108,8 +110,11 @@ class Overlay:
         c = [n for n in self.classes[name] if not namespace or n["metadata"].get("namespace") == namespace]
         return c[0]["id"] if len(c) == 1 else None
 
+    def from_res(self, path):
+        return self.res + path.removeprefix("res://") if path.startswith("res://") else path
+
     def target(self, path):
-        path = self.uids.get(path, path).removeprefix("res://")
+        path = self.from_res(self.uids.get(path, path))
         if path not in self.known or not (self.root / path).is_file():
             return None
         return (self.script_class(path) if path.endswith(".cs") else None) or self.file(path)
@@ -200,7 +205,7 @@ class Overlay:
                     self.edge(me, self.target(m[1]), "imports", rel, i)
 
     def project(self):
-        rel, section = "project.godot", ""
+        rel, section = self.res + "project.godot", ""
         me = self.file(rel)
         for i, line in enumerate(self.read(rel).splitlines(), 1):
             if line.startswith("["):
@@ -251,7 +256,7 @@ class Overlay:
                 text = s.text.decode()
                 m = re.search(r'"(res://[^"{]*/)[^"/]*\{', text)
                 if m:  # a path built at run time: link the folder it reads from
-                    folder = m[1].removeprefix("res://")
+                    folder = self.from_res(m[1])
                     if any(f.startswith(folder) for f in self.known):
                         nid = self.node(make_id("godot", "dir", folder), folder, folder, 1)
                         self.edge(self.owner(s, rel), nid, "references", rel, s.start_point[0] + 1)
@@ -332,7 +337,8 @@ def save(path, value):
 
 if __name__ == "__main__":
     root, base, out = map(Path, sys.argv[1:4])
-    o = Overlay(root, json.loads(base.read_text("utf-8")), sys.stdin.buffer.read().decode("utf-8", "surrogateescape").split("\0"))
+    files = sys.stdin.buffer.read().decode("utf-8", "surrogateescape").split("\0")
+    o = Overlay(root, json.loads(base.read_text("utf-8")), files, *sys.argv[4:5])
     save(out, o.run())
     save(out.with_name("problems.json"), o.problems)
     save(out.with_name("ids.json"), o.ids)

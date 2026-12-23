@@ -125,7 +125,31 @@ def locked(path):
                 msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def refresh(root, force=False):
+def locate(start):
+    """The folder to index and the Godot project's path inside it ("" when they are the same folder).
+
+    They differ only if the folder's .godot-graph.json names the project: {"project": "src"}."""
+    folders = (start, *start.parents)
+    game = next((d for d in folders if (d / "project.godot").exists()), None)
+    for d in folders:
+        try:
+            sub = json.loads((d / RULES).read_text("utf-8")).get("project")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if not sub:
+            continue
+        project = (d / sub).resolve()
+        if game not in (None, project):
+            continue  # this lookup is about another game
+        if not (project / "project.godot").exists() or not project.is_relative_to(d):
+            sys.exit(f'{d / RULES}: "project" must be a folder inside {d} that holds project.godot, not "{sub}"')
+        return d, "" if project == d else project.relative_to(d).as_posix()
+    if game is None:
+        sys.exit(f'no project.godot here or above; use --root DIR, or name its folder as "project" in {RULES}')
+    return game, ""
+
+
+def refresh(root, project="", force=False):
     out = root / OUT
     out.mkdir(exist_ok=True)
     state_file, graph = out / "state.json", out / "graph.json"
@@ -148,7 +172,7 @@ def refresh(root, force=False):
             r = subprocess.run(cmd, cwd=root, env=env(), capture_output=True, encoding="utf-8", errors="replace")
             if r.returncode or not base.exists():
                 sys.exit(f"graphify update failed:\n{r.stdout}\n{r.stderr}")
-        r = subprocess.run([sys.executable, str(HERE / "overlay.py"), str(root), str(base), str(graph)],
+        r = subprocess.run([sys.executable, str(HERE / "overlay.py"), str(root), str(base), str(graph), project],
                            input="\0".join(files).encode("utf-8", "surrogateescape"), env=env(), capture_output=True)
         if r.returncode:
             sys.exit(f"overlay failed:\n{r.stderr.decode('utf-8', 'replace')}")
@@ -194,11 +218,7 @@ def main(argv):
     root = Path.cwd()
     if argv[:1] == ["--root"] and len(argv) > 1:
         root, argv = Path(argv[1]), argv[2:]
-    root = root.resolve()
-    while not (root / "project.godot").exists():
-        if root == root.parent:
-            sys.exit("no project.godot here or above; use --root DIR")
-        root = root.parent
+    root, project = locate(root.resolve())
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
@@ -206,7 +226,7 @@ def main(argv):
     if cmd not in LOOKUPS | {"find", "check", "refresh"}:
         sys.exit(f"unknown command '{cmd}'\n{__doc__}")
     bootstrap()
-    changed = refresh(root, force=cmd == "refresh" and "--force" in args)
+    changed = refresh(root, project, force=cmd == "refresh" and "--force" in args)
     graph = root / OUT / "graph.json"
     if cmd == "refresh":
         if not changed:

@@ -116,6 +116,61 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(self.code, 1)
 
 
+class FolderTargetTest(unittest.TestCase):
+    """The game in a subfolder, with a C# test project and a Python tool next to it."""
+    write, links = ProjectTest.write, ProjectTest.links
+    newline = "\n"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="gg tést ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        (self.root / "game").mkdir()
+        rules = json.loads(FILES[".godot-graph.json"])
+        for name, text in {**FILES, "guns/a.tres": gun("gun_a", nxt="gun_b"), "guns/b.tres": gun("gun_b"),
+                           "addons/x/x.tres": gun("addon_gun", behavior="none")}.items():
+            if name != ".godot-graph.json":
+                (self.root / "game" / name).parent.mkdir(parents=True, exist_ok=True)
+                self.write(f"game/{name}", text)
+        self.write(".godot-graph.json", json.dumps({**rules, "project": "game", "translations": "game/strings.csv"}))
+        self.write("checks/GameTest.cs", "using N;\npublic class GameTest { public void Run(Game g) { g.Load(); } }\n")
+        self.write("tools/make.py", 'GUNS = ["gun_a"]\n')
+
+    def gg(self, *args, root=""):
+        r = subprocess.run([sys.executable, str(GG), "--root", str(self.root / root), *args],
+                           capture_output=True, encoding="utf-8")
+        self.err, self.code = r.stderr, r.returncode
+        return r.stdout
+
+    def test_links_cross_the_project_folder(self):
+        self.assertIn("all content ids", self.gg("check"))
+        links = self.links()
+        for pair in [("gun_a", "Beam"), ("gun_a", "gun_b"), ("project.godot", "Game"), ("project.godot", "main.tscn"),
+                     ("Main", "Game"), ("Game.Load()", "a.gdshader"), ("make.py", "gun_a")]:
+            self.assertIn(pair, links)
+        self.assertIn("checks/GameTest.cs", self.gg("callers", "Game.Load"))
+        self.assertIn("game/guns/a.tres:1", self.gg("find", "größe", "gun_a"))
+
+    def test_every_folder_uses_the_same_graph(self):
+        self.gg("refresh")
+        for folder in ("game", "game/src", "checks"):
+            self.assertIn("game/src/Beam.cs", self.gg("find", "Beam.Tick", root=folder))
+            self.assertNotIn("refreshed", self.err)
+        self.assertFalse((self.root / "game/.godot-graph").exists())
+
+    def test_another_game_below_keeps_its_own_graph(self):
+        self.write("other/project.godot", "[application]\n")
+        self.write("other/Solo.cs", "public class Solo { }\n")
+        self.assertIn("Solo.cs:1", self.gg("find", "Solo", root="other"))
+        self.assertTrue((self.root / "other/.godot-graph/graph.json").exists())
+
+    def test_wrong_project_folder_is_explained(self):
+        self.write(".godot-graph.json", '{"project": "gaem"}')
+        self.gg("find", "Beam")
+        self.assertEqual(self.code, 1)
+        self.assertIn('"gaem"', self.err)
+
+
 class WindowsLineEndingsTest(ProjectTest):
     newline = "\r\n"
 
