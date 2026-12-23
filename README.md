@@ -68,3 +68,7 @@ of that class, `path:` a file. `allow` lists values that are valid but point now
     python -m unittest discover tests
 
 The graph format is graphify's own, so run the tests after changing the pinned version in `gg.py`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). graphify is a separate project with its own license; it is downloaded, not included.
