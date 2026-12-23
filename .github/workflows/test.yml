@@ -1,0 +1,45 @@
+name: test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        python: ["3.12"]
+        include:
+          - {os: windows-latest, python: "3.14"}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -v tests
+      - name: Make a sample game
+        shell: bash
+        run: |
+          mkdir "../my game" && cd "../my game"
+          printf '[autoload]\nGame="*res://Game.cs"\n' > project.godot
+          printf 'public partial class Game { public void Run() { } }\n' > Game.cs
+      - name: gg.sh
+        shell: bash
+        working-directory: ../my game
+        run: ../godot-graph/gg.sh explain Game | grep "project.godot"
+      - name: gg.cmd from PowerShell
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: ../my game
+        run: |
+          ..\godot-graph\gg.cmd find "Game.Run"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ..\godot-graph\gg.cmd find nothing_here
+          if ($LASTEXITCODE -ne 4) { exit 1 } else { exit 0 }
+      - name: gg.cmd from cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        working-directory: ../my game
+        run: ..\godot-graph\gg.cmd find "Game.Run"

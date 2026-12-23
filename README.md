@@ -9,7 +9,7 @@ Everything runs locally, with no LLM or API key.
 ## Install (Linux, macOS, Windows)
 
 1. Install Git and Python 3.11.5 to 3.14.
-2. Clone this repo next to your game: `projects/godot-graph` beside `projects/my_game`.
+2. From your game folder, clone this repo next to it: `git clone https://github.com/kirixsk/godot-graph ../godot-graph`
 3. Run it from the game folder:
 
 | Shell | Command |
