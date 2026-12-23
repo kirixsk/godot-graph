@@ -49,7 +49,7 @@ class Overlay:
         self.defs = defaultdict(dict)    # resource id -> {kind: node}
         self.attrs = {}                  # (attribute, id) -> class node
         self.fields = []
-        self.ids = defaultdict(list)     # lower-case id or display name -> files
+        self.ids = defaultdict(list)     # class name, or lower-case content id or display name -> nodes
         self.uids = self.read_uids()
 
     # ---- helpers
@@ -304,8 +304,14 @@ class Overlay:
                 if not found and v and v not in ok:
                     self.problem(rel, line, f'{key} = "{v}" matches no {" or ".join(specs)}')
 
+    def class_names(self):
+        for name, found in self.classes.items():
+            top = [n["id"] for n in found if n["metadata"]["type_path"] == name]
+            if top:
+                self.ids[name] = top + self.ids.get(name, [])
+
     def run(self):
-        for step in (self.resources, self.shaders, self.project, self.csharp, self.scripts, self.links):
+        for step in (self.resources, self.shaders, self.project, self.csharp, self.scripts, self.links, self.class_names):
             step()
         self.graph["nodes"] = list(self.nodes.values())
         self.graph["links"] += self.edges.values()

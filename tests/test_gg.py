@@ -95,6 +95,13 @@ class ProjectTest(unittest.TestCase):
         (self.root / "src/Util.cs").rename(self.root / "lib/Util.cs")
         self.assertIn("Caller.Run()", self.gg("callers", "Util.Help"))
 
+    def test_class_named_like_its_file_is_not_ambiguous(self):
+        self.write("src/Plain.cs", "using Godot;\npublic partial class Plain : Node\n{\n    public Game G;\n}\n")
+        for name in ("Plain", "Game"):
+            self.assertIn(f"Node: {name}\n", self.gg("explain", name))
+            self.assertEqual(self.code, 0)
+        self.assertIn("Shortest path", self.gg("path", "project.godot", "Game"))
+
     def test_id_shared_by_two_resources_answers_for_both(self):
         self.write("alt/a.tres", gun("gun_a"))
         out = self.gg("explain", "gun_a")

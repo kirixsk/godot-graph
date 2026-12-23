@@ -174,14 +174,15 @@ def find(graph, text, limit=40):
     return 0 if hits else 4
 
 
-def by_content_id(graph, cmd, args):
-    """Replace content ids and display names by their file: 'blobber' is also a sprite and maybe a variable."""
+def exact_names(graph, cmd, args):
+    """Point class names, content ids and display names at one node: graphify calls 'Game' ambiguous
+    when Game.cs holds it, and a content id is often a sprite name too."""
     if cmd not in ("explain", "affected", "path"):
         return [args]
     ids = json.loads(graph.with_name("ids.json").read_text("utf-8"))
     runs = [[]]
     for a in args:
-        runs = [r + [f] for r in runs for f in ids.get(a.lower(), [a])]
+        runs = [r + [f] for r in runs for f in ids.get(a) or ids.get(a.lower(), [a])]
     return runs
 
 
@@ -218,7 +219,7 @@ def main(argv):
         print("\n".join(problems) or "all content ids and res:// paths resolve")
         return 1 if problems else 0
     codes = [subprocess.run([sys.executable, "-m", "graphify", cmd, *run, "--graph", str(graph)],
-                            cwd=root, env=env()).returncode for run in by_content_id(graph, cmd, args)]
+                            cwd=root, env=env()).returncode for run in exact_names(graph, cmd, args)]
     return min(codes)  # an id shared by several resources succeeds if one of them has an answer
 
 
