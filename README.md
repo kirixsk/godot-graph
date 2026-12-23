@@ -57,6 +57,19 @@ There is no hook or watcher to set up. Do not commit the graph (`.godot-graph/`)
 `refs` maps `Class.Field` to where its value points: `attr:` a class with that C# attribute, `def:` a resource
 of that class, `path:` a file. `allow` lists values that are valid but point nowhere.
 
+## Index more than the game folder
+
+If `project.godot` is in a subfolder, you can index the whole repository, so test projects and tools
+next to the game show up too. Put `.godot-graph.json` in the repository's top folder and name the game's folder:
+
+```json
+{ "project": "src" }
+```
+
+Lookups from anywhere in the repository then use that one graph. `res://` still means the game folder; everything
+else (`exclude`, `translations`, `path:` rules and the paths in results) is relative to the top folder.
+`.graphifyignore` and the `/.godot-graph/` line in `.gitignore` belong there too. Without `project`, nothing changes.
+
 ## Limits
 
 - GDScript files are linked as files; their functions are not indexed.
